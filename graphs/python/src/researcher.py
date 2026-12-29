@@ -20,10 +20,6 @@ from langchain.agents import create_agent
 from langchain_anthropic import ChatAnthropic
 from langchain_core.tools import tool
 
-# Uncomment to enable completion notifications:
-# from langchain_core.runnables import RunnableConfig
-# from middleware.completion_notifier import build_completion_notifier
-
 SYSTEM_PROMPT = """\
 You are a research agent specializing in information gathering and analysis.
 
@@ -93,16 +89,13 @@ graph = create_agent(
 #
 # import contextlib
 # from langchain_core.runnables import RunnableConfig
-# from middleware.completion_notifier import build_completion_notifier
+# from middleware.completion_notifier import build_completion_notifier, get_parent_ids
 #
 # @contextlib.asynccontextmanager
 # async def graph(config: RunnableConfig):
 #     """Graph factory that wires up the completion notifier from config."""
-#     configurable = config.get("configurable", {})
 #     notifier = build_completion_notifier(
-#         parent_thread_id=configurable.get("parent_thread_id"),
-#         parent_assistant_id=configurable.get("parent_assistant_id"),
-#         subagent_name="researcher",
+#         *get_parent_ids(config), subagent_name="researcher"
 #     )
 #     yield create_agent(
 #         model=model,

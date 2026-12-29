@@ -446,13 +446,16 @@ The examples in this repo use the config-based approach. When the notifier is en
 
 **Python:**
 ```python
+import contextlib
+
+from langchain.agents import create_agent
+from langchain_core.runnables import RunnableConfig
+from middleware.completion_notifier import build_completion_notifier, get_parent_ids
+
 @contextlib.asynccontextmanager
 async def graph(config: RunnableConfig):
-    configurable = config.get("configurable", {})
     notifier = build_completion_notifier(
-        parent_thread_id=configurable.get("parent_thread_id"),
-        parent_assistant_id=configurable.get("parent_assistant_id"),
-        subagent_name="researcher",
+        *get_parent_ids(config), subagent_name="researcher"
     )
     yield create_agent(
         model=model,
@@ -460,6 +463,10 @@ async def graph(config: RunnableConfig):
         middleware=[notifier],
     )
 ```
+
+The Python factory checks `configurable.parent_thread_id` and `configurable.parent_assistant_id` first. With Deep Agents 0.5.0, pass these IDs yourself.
+
+Deep Agents can also supply the IDs in `configurable.deepagents_parent` or, when forwarding context, in the run's `metadata` (tested with 0.7.58). The factory reads both IDs from one source. A missing assistant ID keeps notifications off.
 
 **TypeScript:**
 ```typescript

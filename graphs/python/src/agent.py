@@ -56,5 +56,5 @@ model = ChatAnthropic(model="claude-sonnet-4-6-20250514")
 graph = create_deep_agent(
     model=model,
     system_prompt=SYSTEM_PROMPT,
-    async_subagents=ASYNC_SUBAGENTS,
+    subagents=ASYNC_SUBAGENTS,
 )

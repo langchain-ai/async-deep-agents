@@ -31,8 +31,8 @@ do this depends on your deployment:
 - **Input-based**: include in the launch message input as metadata
 - **Store-based**: write to a shared LangGraph store namespace
 
-This example uses the config-based approach. Adapt `_get_parent_ids()` to match
-your deployment's conventions.
+This example reads explicit parent IDs or the parent reference that Deep Agents
+passes in the run config or metadata. Adapt `get_parent_ids()` for other deployments.
 """
 
 from __future__ import annotations
@@ -41,23 +41,31 @@ import logging
 from typing import Any
 
 from langchain.agents.middleware.types import AgentMiddleware, Runtime
+from langchain_core.runnables import RunnableConfig
 from langgraph_sdk import get_client
 
 logger = logging.getLogger(__name__)
 
 
-def _get_parent_ids(config: dict[str, Any]) -> tuple[str | None, str | None]:
-    """Extract parent thread and assistant IDs from the runnable config.
+def get_parent_ids(config: RunnableConfig) -> tuple[str | None, str | None]:
+    """Read both IDs from one source, preferring explicitly supplied parent IDs.
 
-    Adapt this function to match how your deployment passes parent context
-    to subagents. The config-based approach shown here matches the pattern
-    used in LangSmith Agent Builder.
+    Deep Agents omits the assistant ID when notifications are disabled.
+    Never fill in a missing ID from another source.
     """
-    configurable = config.get("configurable", {})
-    return (
-        configurable.get("parent_thread_id"),
-        configurable.get("parent_assistant_id"),
-    )
+    configurable = config.get("configurable") or {}
+    thread_id = configurable.get("parent_thread_id")
+    assistant_id = configurable.get("parent_assistant_id")
+    if thread_id or assistant_id:
+        return thread_id, assistant_id
+
+    parent = configurable.get("deepagents_parent")
+    if isinstance(parent, dict):
+        return parent.get("thread_id"), parent.get("assistant_id")
+
+    # When Deep Agents forwards context, only the task metadata carries the IDs.
+    metadata = config.get("metadata") or {}
+    return metadata.get("parent_thread_id"), metadata.get("parent_assistant_id")
 
 
 async def _notify_parent(
@@ -182,9 +190,7 @@ def build_completion_notifier(
     Example:
         ```python
         notifier = build_completion_notifier(
-            parent_thread_id=config["configurable"].get("parent_thread_id"),
-            parent_assistant_id=config["configurable"].get("parent_assistant_id"),
-            subagent_name="researcher",
+            *get_parent_ids(config), subagent_name="researcher"
         )
         ```
     """
