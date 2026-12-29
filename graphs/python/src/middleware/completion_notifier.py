@@ -65,13 +65,14 @@ async def _notify_parent(
     parent_assistant_id: str,
     notification: str,
     subagent_name: str,
-) -> None:
-    """Send a notification run to the parent's thread.
+) -> bool:
+    """Notify the parent and return whether the run request succeeded.
 
     Uses `get_client()` with no URL, which resolves to ASGI transport when
     running in the same LangGraph deployment. For remote deployments, pass
     the URL explicitly.
     """
+    sent = False
     try:
         client = get_client()
         await client.runs.create(
@@ -81,17 +82,20 @@ async def _notify_parent(
                 "messages": [{"role": "user", "content": notification}],
             },
         )
+        sent = True
         logger.info(
             "Notified parent thread %s that subagent '%s' finished",
             parent_thread_id,
             subagent_name,
         )
     except Exception:
-        logger.warning(
-            "Failed to notify parent thread %s",
-            parent_thread_id,
-            exc_info=True,
-        )
+        if not sent:
+            logger.warning(
+                "Failed to notify parent thread %s",
+                parent_thread_id,
+                exc_info=True,
+            )
+    return sent
 
 
 class CompletionNotifierMiddleware(AgentMiddleware):
@@ -116,24 +120,26 @@ class CompletionNotifierMiddleware(AgentMiddleware):
         self.parent_assistant_id = parent_assistant_id
         self.subagent_name = subagent_name or "subagent"
         self._notified = False
-
-    def _should_notify(self) -> bool:
-        return (
-            not self._notified
-            and bool(self.parent_thread_id)
-            and bool(self.parent_assistant_id)
-        )
+        self._notifying = False
 
     async def _send_notification(self, message: str) -> None:
-        if not self._should_notify():
+        if (
+            self._notified
+            or self._notifying
+            or not self.parent_thread_id
+            or not self.parent_assistant_id
+        ):
             return
-        self._notified = True
-        await _notify_parent(
-            self.parent_thread_id,  # type: ignore[arg-type]
-            self.parent_assistant_id,  # type: ignore[arg-type]
-            message,
-            self.subagent_name,
-        )
+        self._notifying = True
+        try:
+            self._notified = await _notify_parent(
+                self.parent_thread_id,
+                self.parent_assistant_id,
+                message,
+                self.subagent_name,
+            )
+        finally:
+            self._notifying = False
 
     def _extract_last_message(self, state: dict[str, Any]) -> str:
         """Extract a summary from the subagent's final message."""
